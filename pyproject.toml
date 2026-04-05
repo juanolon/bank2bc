@@ -1,0 +1,18 @@
+[project]
+name = "raika2bc"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "beancount>=3.2.0",
+    "pdfplumber>=0.11.9",
+]
+
+dev = [
+    "ipywidgets>=8.1.8",
+    "jupyter>=1.1.1",
+    "neopyter>=0.3.2",
+    "notebook>=7.5.5",
+    "widgetsnbextension>=4.0.15",
+]
