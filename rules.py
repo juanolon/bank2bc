@@ -13,6 +13,16 @@ class ClassificationRule(Protocol):
 
 
 @dataclass
+class DescRule:
+    pattern: re.Pattern
+    account: str
+
+    def match(self, row: DataRow) -> str | None:
+        if row.description and self.pattern.search(row.description):
+            return self.account
+        return None
+
+@dataclass
 class MetaFieldRule:
     key: str
     pattern: re.Pattern
@@ -23,6 +33,20 @@ class MetaFieldRule:
         if value and self.pattern.search(value):
             return self.account
         return None
+
+
+@dataclass
+class MetaAndRule:
+
+    conditions: list[tuple[str, re.Pattern]]
+    account: str
+
+    def match(self, row: DataRow) -> str | None:
+        for key, pattern in self.conditions:
+            value = row.meta.get(key, "")
+            if not (value and pattern.search(value)):
+                return None
+        return self.account
 
 
 class RulesEngine:

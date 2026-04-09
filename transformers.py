@@ -1,14 +1,8 @@
+from dataclasses import dataclass
 from decimal import Decimal
+import re
 from typing import Protocol
-from schema import DataRow
-
-
-class RowTransformer(Protocol):
-    def transform(self, row: DataRow) -> list[DataRow]:
-        ...
-        # return []        → drop the row
-        # return [row]     → pass through unchanged
-        # return [a, b, c] → split into multiple rows
+from schema import DataRow, RowTransformer
 
 
 def apply_transformers(
@@ -20,6 +14,16 @@ def apply_transformers(
 
 
 class MetaParserTransformer:
+    """
+    BankPdfParser put all transaction lines into raw_meta.
+    This transformer parses raw_meta lines into a structured meta dict
+    It handles multi-line values
+    04.12 DAUERAUFTRAG VOM 04.12 0412 -4,50
+        Empfänger: Max Musterman
+        Zahlungsreferenz: pizza
+                          and more
+    """
+
     def transform(self, row: DataRow) -> list[DataRow]:
         row.meta = self.parse_meta(row.raw_meta)
         return [row]
@@ -81,6 +85,103 @@ class YearEndFeesTransformer:
             result.append(sub)
 
         return result if result else [row]
+
+class RemoveEmptyTransformer:
+    """
+    Remove rows with zero amount
+    """
+    def transform(self, row: DataRow) -> list[DataRow]:
+        if row.amount == 0:
+            return []
+
+        return [row]
+
+
+class ReplaceYearTransformer:
+    """
+    Replace or add year to entry
+    """
+    def __init__(self, year: int):
+        self.year = year
+
+    def transform(self, row: DataRow) -> list[DataRow]:
+        if row.txn_date.year == 1900:
+            row.txn_date = row.txn_date.replace(year=self.year)
+
+        return [row]
+
+class PayeeMappingRule(Protocol):
+    def enrich(self, row: DataRow) -> tuple[str, str] | None:
+        ...
+        # return (payee, narration) or None to pass
+
+
+class MetaKeyPayeeRule:
+    def __init__(self, payee_key: str, narration_key: str):
+        self.payee_key = payee_key
+        self.narration_key = narration_key
+
+    def enrich(self, row: DataRow) -> tuple[str, str] | None:
+        payee = row.meta.get(self.payee_key, "")
+        narration = row.meta.get(self.narration_key, "")
+        if not payee:
+            return None
+        return payee, narration
+
+@dataclass
+class MetaFieldExtractRule:
+    """
+    Search a meta value for a pattern. If found, use a named capture
+    group as the output string.
+
+    Example:
+        key="Verwendungszweck"
+        pattern=re.compile(r"^(?P<narration>BOB RECHNUNG)")
+        → narration becomes "BOB RECHNUNG"
+    """
+    payee_key: str
+    payee_pattern: re.Pattern      # matched against meta[payee_key]
+    narration_key: str
+    narration_pattern: re.Pattern  # matched against meta[narration_key], group("narration")
+
+    def enrich(self, row: DataRow) -> tuple[str, str] | None:
+        payee_val = row.meta.get(self.payee_key, "")
+        narration_val = row.meta.get(self.narration_key, "")
+
+        payee_match = self.payee_pattern.search(payee_val)
+        narration_match = self.narration_pattern.search(narration_val)
+
+        if not payee_match and not narration_match:
+            return None
+
+        payee = payee_match.group("payee") if payee_match else payee_val
+        narration = narration_match.group("narration") if narration_match else narration_val
+
+        return payee, narration
+
+
+class PayeeNarrationTransformer:
+    """
+    Add payee and narration to the row based on PayeeMappingRule rules. Example:
+    04.12 DAUERAUFTRAG VOM 04.12 0412 -4,50
+        Empfänger: Max Musterman
+        Zahlungsreferenz: pizza
+                          and more
+    We want payee = "Max Musterman" and narration = "pizza and more"
+    """
+
+    def __init__(self, rules: list[PayeeMappingRule]):
+        self.rules = rules
+
+    def transform(self, row: DataRow) -> list[DataRow]:
+        for rule in self.rules:
+            result = rule.enrich(row)
+            if result is not None:
+                row.payee, row.narration = result
+                break
+        if not row.payee:
+            row.payee = row.description  # fallback
+        return [row]
 
 
 def _split_key_value(line: str) -> tuple[str, str] | None:

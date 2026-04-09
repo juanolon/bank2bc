@@ -1,0 +1,116 @@
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+import yaml
+
+from raika import RaikaPdfParser
+from rules import DescRule, MetaAndRule, MetaFieldRule, RulesEngine
+from schema import BankPdfParser
+from transformers import (
+    MetaFieldExtractRule,
+    MetaKeyPayeeRule,
+    MetaParserTransformer,
+    PayeeMappingRule,
+    PayeeNarrationTransformer,
+    RowTransformer,
+    YearEndFeesTransformer,
+)
+
+
+EXTRACTOR_REGISTRY: dict[str, type[BankPdfParser]] = {
+    "RaikaExtractor": RaikaPdfParser,
+    # "SparkasseExtractor": SparkasseExtractor,
+}
+
+TRANSFORMER_REGISTRY: dict[str, type[RowTransformer]] = {
+    "MetaParserTransformer": MetaParserTransformer,
+    "YearEndFeesTransformer": YearEndFeesTransformer,
+}
+
+
+def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
+    classification = []
+    for entry in data.get("classification", []):
+        t = entry["type"]
+        if t == "meta_field":
+            classification.append(
+                MetaFieldRule(
+                    entry["key"],
+                    re.compile(entry["pattern"], re.I),
+                    entry["account"],
+                )
+            )
+        elif t == "desc":
+            classification.append(
+                DescRule(
+                    re.compile(entry["pattern"], re.I),
+                    entry["account"],
+                )
+            )
+        elif t == "meta_and":
+            classification.append(
+                MetaAndRule(
+                    conditions=[
+                        (c["key"], re.compile(c["pattern"], re.I))
+                        for c in entry["conditions"]
+                    ],
+                    account=entry["account"],
+                )
+            )
+
+    payee_mapping = []
+    for entry in data.get("payee_mapping", []):
+        t = entry["type"]
+        if t == "extract":
+            payee_mapping.append(
+                MetaFieldExtractRule(
+                    payee_key=entry["payee_key"],
+                    payee_pattern=re.compile(entry["payee_pattern"], re.I),
+                    narration_key=entry["narration_key"],
+                    narration_pattern=re.compile(entry["narration_pattern"], re.I),
+                )
+            )
+        elif t == "meta_key":
+            payee_mapping.append(
+                MetaKeyPayeeRule(
+                    entry["payee_key"],
+                    entry["narration_key"],
+                )
+            )
+
+    return RulesEngine(classification), payee_mapping
+
+
+@dataclass
+class ImporterConfig:
+    name: str
+    extractor_class: type[BankPdfParser]
+    transformers: list[RowTransformer]
+    bank_account: str
+    engine: RulesEngine
+
+
+def load_importer_config(yaml_path: Path) -> ImporterConfig:
+    with open(yaml_path) as f:
+        data = yaml.safe_load(f)
+
+    extractor_class = EXTRACTOR_REGISTRY[data["extractor"]]
+    engine, payee_mapping = build_rules(data)
+
+    transformers = [TRANSFORMER_REGISTRY[t]() for t in data.get("transformers", [])]
+
+    if payee_mapping:
+        transformers.append(PayeeNarrationTransformer(payee_mapping))
+
+    return ImporterConfig(
+        name=yaml_path.stem,
+        extractor_class=extractor_class,
+        transformers=transformers,
+        bank_account=data["bank_account"],
+        engine=engine,
+    )
+
+
+def load_all_importers(config_dir: Path) -> dict[str, ImporterConfig]:
+    return {p.stem: load_importer_config(p) for p in sorted(config_dir.glob("*.yaml"))}

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 import io
 import os
 import re
@@ -14,20 +14,21 @@ from schema import (
     Column,
     DataRow,
     StatementSummary,
-    BankExtractor,
+    BankPdfParser,
     TextLine,
 )
 from transformers import (
     MetaParserTransformer,
+    RemoveEmptyTransformer,
+    ReplaceYearTransformer,
     YearEndFeesTransformer,
     apply_transformers,
 )
 
 
-class RaikaExtractor(BankExtractor):
-    def __init__(self, pdf_path: str, debug: bool = False):
-        self.pdf_path = pdf_path
-        self.debug = debug
+class RaikaPdfParser(BankPdfParser):
+    def __init__(self, debug: bool = False):
+        super().__init__(debug)
 
     def get_summary(self, page: ppage.Page) -> StatementSummary:
         bottom_rect = min(page.rects, key=lambda r: r["width"])
@@ -90,35 +91,34 @@ class RaikaExtractor(BankExtractor):
             raise ValueError("Failed to parse summary block")
 
         return StatementSummary(
-            credits=credits,
-            debits=debits,
-            balance=balance,
-            stm_date=stm_date,
+            credits=credits, debits=debits, balance=balance, stm_date=stm_date
         )
 
-    def extract(self) -> tuple[list[DataRow], StatementSummary]:
+    def extract(self, pdf_path: str) -> tuple[list[DataRow], StatementSummary]:
         rows: list[DataRow] = []
 
-        with pdfplumber.open(self.pdf_path) as pdf:
+        with pdfplumber.open(pdf_path) as pdf:
             self.pdf = pdf
 
             summary = self.get_summary(pdf.pages[-1])
 
             print(f"Extracting data from PDF with {len(self.pdf.pages)} pages...")
             for i, page in enumerate(self.pdf.pages):
-                page = RaikaPage(page, summary.stm_date.year, debug=self.debug)
+                page = RaikaPage(page, debug=self.debug)
                 page.extract(rows, skip=i == 0)
+
+            trnsfrmers = [
+                MetaParserTransformer(),
+                YearEndFeesTransformer(),
+                ReplaceYearTransformer(summary.stm_date.year),
+                RemoveEmptyTransformer(),
+            ]
+            rows = apply_transformers(rows, trnsfrmers)
 
             if not self.validate(rows, summary):
                 raise ValueError(
                     "Validation failed: extracted data does not match summary"
                 )
-
-            trnsfrmers = [
-                MetaParserTransformer(),
-                YearEndFeesTransformer(),
-            ]
-            rows = apply_transformers(rows, trnsfrmers)
 
         return rows, summary
 
@@ -141,14 +141,14 @@ class RaikaExtractor(BankExtractor):
 
 class RaikaPage:
     # for date detection
-    DATE_RE = re.compile(r"\d{2}\.\d{2}")
+    DATE_RE = re.compile(r"^\d{2}\.\d{2}$")
+    FULL_DATE_RE = re.compile(r"^\d{2}\.\d{2}\.\d{4}$")
 
     # line detection toleration
     ROW_TOL = 1.5  # pixels
 
-    def __init__(self, page: ppage.Page, year: int = 0, debug: bool = False):
+    def __init__(self, page: ppage.Page, debug: bool = False):
         self.page = page
-        self.year = year
 
         self.debug = debug
 
@@ -257,13 +257,16 @@ class RaikaPage:
             row = [c.strip() for c in row]
 
             # is a new entry. aka, the first column is a date
-            if self._looks_like_date(row[0]) and row[3].strip():
+            if re.match(r"\d{2}\.\d{2}", row[0].strip()):
+                txn_date = self._parse_date(row[0].strip())
+                amount = Decimal(0)
+                if row[3].strip():
+                    amount = Decimal(row[3].replace(".", "").replace(",", "."))
+
                 entry = DataRow(
                     description=row[1],
-                    amount=Decimal(row[3].replace(".", "").replace(",", ".")),
-                    txn_date=datetime.strptime(row[0], "%d.%m")
-                    .date()
-                    .replace(year=self.year),
+                    amount=amount,
+                    txn_date=txn_date,
                 )
                 rows.append(entry)
             else:
@@ -279,6 +282,14 @@ class RaikaPage:
 
         return rows
 
+    def _parse_date(self, date_str: str) -> date:
+        if self.FULL_DATE_RE.match(date_str.strip()):
+            return datetime.strptime(date_str.strip(), "%d.%m.%Y").date()
+        elif self.DATE_RE.match(date_str.strip()):
+            return datetime.strptime(date_str.strip(), "%d.%m").date()
+        else:
+            raise ValueError(f"Unrecognized date format: {date_str}")
+
     def assign_column(self, word, columns: list[Column]) -> int | None:
         x = word["x0"]
         for i, col in enumerate(columns):
@@ -286,9 +297,6 @@ class RaikaPage:
                 return i
         # out of bounds?
         return None
-
-    def _looks_like_date(self, text):
-        return bool(self.DATE_RE.match(text.strip()))
 
     def _is_notebook(self) -> bool:
         try:

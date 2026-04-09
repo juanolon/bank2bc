@@ -4,7 +4,6 @@ from decimal import Decimal
 from datetime import date
 
 
-BANK_ACCOUNT = "Assets:AT:Raika:Checking"
 DEFAULT_EXPENSE_ACCOUNT = "Expenses:Unknown"
 CURRENCY = "EUR"
 
@@ -36,17 +35,27 @@ class DataRow:
     description: str
     amount: Decimal
 
+    payee: str = ""
+    narration: str = ""
+
     # All other lines of one transaction are here
     raw_meta: list[str] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
 
 
-class BankExtractor:
-    pdf_path: str
-
-    def extract(self) -> tuple[list[DataRow], StatementSummary]:
+class BankPdfParser:
+    def __init__(self, debug: bool = False):
+            self.debug = debug
+    def extract(self, pdf_path: str) -> tuple[list[DataRow], StatementSummary]:
         raise NotImplementedError()
 
     def validate(self, rows: list[DataRow], summary: StatementSummary) -> bool:
         raise NotImplementedError()
 
+
+class RowTransformer(Protocol):
+    def transform(self, row: DataRow) -> list[DataRow]:
+        ...
+        # return []        → drop the row
+        # return [row]     → pass through unchanged
+        # return [a, b, c] → split into multiple rows
