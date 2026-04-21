@@ -201,3 +201,74 @@ for line in lines[1:]:
 print(f"Extracted rows: \n{rows}")
 
 # %%
+CC_PATH="/home/juanolon/fro-bs/documents/Liabilities/JPS/Cards/Raika/2026-03-Kreditkartenabrechnung-20260325.pdf"
+
+# %%
+from IPython.display import display
+with pdfplumber.open(CC_PATH) as pdf:
+    print(f"pages: {len(pdf.pages)}")
+    for i, page in enumerate(pdf.pages):
+        image = page.to_image(resolution=150, antialias=True)
+        image.debug_tablefinder(table_settings={})
+        display(image)
+
+# %%
+from decimal import Decimal
+for i, page in enumerate(pdf.pages):
+    table = page.extract_table(table_settings={})
+    table = table[1:]
+    print(f"table without header: {table[0]}")
+    if i ==  0:
+        table = table[2:]
+    else:
+        table = table[1:]
+    print(f"table without first: {table[0]}")
+
+    total = 0
+    for row in table:
+        if row[0] is not None:
+            raw = row[5].replace("EUR", "").replace(".", "").replace(",", ".")
+            if raw != "":
+                amount = Decimal(raw.strip())
+                print(f"Amount: {amount}")
+                total += amount
+    
+    print(f"page total: {total}")
+
+# %%
+settings = {
+    "horizontal_strategy": "text",
+    "intersection_tolerance": 5,
+    "snap_tolerance": 8,
+}
+with pdfplumber.open(CC_PATH) as pdf:
+    first_page = pdf.pages[0]
+
+    header = first_page.crop(
+        (
+            page.width / 2,
+            0,
+            page.width,
+            page.height/3,
+        )
+    )
+
+    display(header.to_image(resolution=150, antialias=True).debug_tablefinder(settings))
+
+    # table = header.extract_table()
+    # print(f"table: \n{table}")
+
+    # text = header.extract_text()
+    # print(f"text: \n{text}")
+    #
+    #
+    # lines = header.extract_text_lines()
+    # print(f"lines: \n{lines}")
+    text = header.extract_text_simple()
+    print(f"text: \n{text}")
+
+# %%
+match = re.search(r"Datum[:\s]+(\d{2}\.\d{2}\.\d{4})", text)
+if match:
+    datum = match.group(1)
+    print(datum)  # e.g. "25.03.2026"
