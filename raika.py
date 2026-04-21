@@ -30,6 +30,50 @@ class RaikaPdfParser(BankPdfParser):
     def __init__(self, debug: bool = False):
         super().__init__(debug)
 
+    def extract(self, pdf_path: str) -> tuple[list[DataRow], StatementSummary]:
+        rows: list[DataRow] = []
+
+        with pdfplumber.open(pdf_path) as pdf:
+            self.pdf = pdf
+
+            summary = self.get_summary(pdf.pages[-1])
+
+            print(f"Extracting data from PDF with {len(self.pdf.pages)} pages...")
+            for i, page in enumerate(self.pdf.pages):
+                page = RaikaPage(page, debug=self.debug)
+                page.extract(rows, skip=i == 0)
+
+            trnsfrmers = [
+                MetaParserTransformer(),
+                YearEndFeesTransformer(),
+                ReplaceYearTransformer(summary.stm_date.year),
+                RemoveEmptyTransformer(),
+            ]
+            rows = apply_transformers(rows, trnsfrmers)
+
+            if not self.validate(rows, summary):
+                raise ValueError(
+                    "Validation failed: extracted data does not match summary"
+                )
+
+        return rows, summary
+
+    def validate(self, rows: list[DataRow], summary: StatementSummary) -> bool:
+        total_credits = sum((row.amount for row in rows if row.amount > 0), Decimal(0))
+
+        total_debits = sum((row.amount for row in rows if row.amount < 0), Decimal(0))
+
+        credits_match = total_credits == summary.credits
+        debits_match = total_debits == summary.debits
+
+        if not credits_match:
+            print(f"Credits mismatch: {total_credits} != {summary.credits}")
+
+        if not debits_match:
+            print(f"Debits mismatch: {total_debits} != {summary.debits}")
+
+        return credits_match and debits_match
+
     def get_summary(self, page: ppage.Page) -> StatementSummary:
         bottom_rect = min(page.rects, key=lambda r: r["width"])
         bottom_left = page.crop(
@@ -93,50 +137,6 @@ class RaikaPdfParser(BankPdfParser):
         return StatementSummary(
             credits=credits, debits=debits, balance=balance, stm_date=stm_date
         )
-
-    def extract(self, pdf_path: str) -> tuple[list[DataRow], StatementSummary]:
-        rows: list[DataRow] = []
-
-        with pdfplumber.open(pdf_path) as pdf:
-            self.pdf = pdf
-
-            summary = self.get_summary(pdf.pages[-1])
-
-            print(f"Extracting data from PDF with {len(self.pdf.pages)} pages...")
-            for i, page in enumerate(self.pdf.pages):
-                page = RaikaPage(page, debug=self.debug)
-                page.extract(rows, skip=i == 0)
-
-            trnsfrmers = [
-                MetaParserTransformer(),
-                YearEndFeesTransformer(),
-                ReplaceYearTransformer(summary.stm_date.year),
-                RemoveEmptyTransformer(),
-            ]
-            rows = apply_transformers(rows, trnsfrmers)
-
-            if not self.validate(rows, summary):
-                raise ValueError(
-                    "Validation failed: extracted data does not match summary"
-                )
-
-        return rows, summary
-
-    def validate(self, rows: list[DataRow], summary: StatementSummary) -> bool:
-        total_credits = sum((row.amount for row in rows if row.amount > 0), Decimal(0))
-
-        total_debits = sum((row.amount for row in rows if row.amount < 0), Decimal(0))
-
-        credits_match = total_credits == summary.credits
-        debits_match = total_debits == summary.debits
-
-        if not credits_match:
-            print(f"Credits mismatch: {total_credits} != {summary.credits}")
-
-        if not debits_match:
-            print(f"Debits mismatch: {total_debits} != {summary.debits}")
-
-        return credits_match and debits_match
 
 
 class RaikaPage:

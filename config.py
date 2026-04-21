@@ -5,11 +5,13 @@ import re
 import yaml
 
 from raika import RaikaPdfParser
-from rules import DescRule, MetaAndRule, MetaFieldRule, RulesEngine
+from raikacc import RaikaCCPdfParser
+from rules import DescRule, MetaAndRule, MetaFieldRule, MetaOrRule, RulesEngine
 from schema import BankPdfParser
 from transformers import (
-    MetaFieldExtractRule,
-    MetaKeyPayeeRule,
+    DescPatternMappingRule,
+    MetaPatternMappingRule,
+    MetaKeyMappingRule,
     MetaParserTransformer,
     PayeeMappingRule,
     PayeeNarrationTransformer,
@@ -19,8 +21,8 @@ from transformers import (
 
 
 EXTRACTOR_REGISTRY: dict[str, type[BankPdfParser]] = {
-    "RaikaExtractor": RaikaPdfParser,
-    # "SparkasseExtractor": SparkasseExtractor,
+    "Raika": RaikaPdfParser,
+    "RaikaCC": RaikaCCPdfParser,
 }
 
 TRANSFORMER_REGISTRY: dict[str, type[RowTransformer]] = {
@@ -58,13 +60,23 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                     account=entry["account"],
                 )
             )
+        elif t == "meta_or":
+            classification.append(
+                MetaOrRule(
+                    conditions=[
+                        (c["key"], re.compile(c["pattern"], re.I))
+                        for c in entry["conditions"]
+                    ],
+                    account=entry["account"],
+                )
+            )
 
     payee_mapping = []
     for entry in data.get("payee_mapping", []):
         t = entry["type"]
-        if t == "extract":
+        if t == "meta_pattern":
             payee_mapping.append(
-                MetaFieldExtractRule(
+                MetaPatternMappingRule(
                     payee_key=entry["payee_key"],
                     payee_pattern=re.compile(entry["payee_pattern"], re.I),
                     narration_key=entry["narration_key"],
@@ -73,9 +85,16 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
             )
         elif t == "meta_key":
             payee_mapping.append(
-                MetaKeyPayeeRule(
+                MetaKeyMappingRule(
                     entry["payee_key"],
                     entry["narration_key"],
+                )
+            )
+        elif t == "desc_pattern":
+            payee_mapping.append(
+                DescPatternMappingRule(
+                    payee_pattern=re.compile(entry["payee_pattern"], re.I),
+                    narration_pattern=re.compile(entry["narration_pattern"], re.I) if "narration_pattern" in entry else None,
                 )
             )
 

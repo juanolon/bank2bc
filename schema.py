@@ -45,7 +45,8 @@ class DataRow:
 
 class BankPdfParser:
     def __init__(self, debug: bool = False):
-            self.debug = debug
+        self.debug = debug
+
     def extract(self, pdf_path: str) -> tuple[list[DataRow], StatementSummary]:
         raise NotImplementedError()
 

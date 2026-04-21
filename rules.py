@@ -22,6 +22,7 @@ class DescRule:
             return self.account
         return None
 
+
 @dataclass
 class MetaFieldRule:
     key: str
@@ -37,7 +38,6 @@ class MetaFieldRule:
 
 @dataclass
 class MetaAndRule:
-
     conditions: list[tuple[str, re.Pattern]]
     account: str
 
@@ -47,6 +47,19 @@ class MetaAndRule:
             if not (value and pattern.search(value)):
                 return None
         return self.account
+
+
+@dataclass
+class MetaOrRule:
+    conditions: list[tuple[str, re.Pattern]]
+    account: str
+
+    def match(self, row: DataRow) -> str | None:
+        for key, pattern in self.conditions:
+            value = row.meta.get(key, "")
+            if value and pattern.search(value):
+                return self.account
+        return None
 
 
 class RulesEngine:

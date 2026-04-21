@@ -116,10 +116,23 @@ class PayeeMappingRule(Protocol):
         # return (payee, narration) or None to pass
 
 
-class MetaKeyPayeeRule:
-    def __init__(self, payee_key: str, narration_key: str):
-        self.payee_key = payee_key
-        self.narration_key = narration_key
+@dataclass
+class MetaKeyMappingRule:
+    """
+    This PayeeMappingRule extracts payee and narration from meta keys. Example:
+
+    - type: meta_key
+        payee_key: Empfänger
+        narration_key: Zahlungsreferenz
+
+    Will convert
+        DAUERAUFTRAG VOM 02.02
+            Empfänger: "Max musterman"
+            Zahlungsreferenz: "Miete"
+    into bencount payee/narration: "Max musterman" "Miete"
+    """
+    payee_key: str
+    narration_key: str
 
     def enrich(self, row: DataRow) -> tuple[str, str] | None:
         payee = row.meta.get(self.payee_key, "")
@@ -129,15 +142,23 @@ class MetaKeyPayeeRule:
         return payee, narration
 
 @dataclass
-class MetaFieldExtractRule:
+class MetaPatternMappingRule:
     """
-    Search a meta value for a pattern. If found, use a named capture
-    group as the output string.
+    This PayeeMappingRule search a meta value for a pattern. If found, use a named capture
+    group as the output string. Important! use the pattern names "payee" and "narration".
 
-    Example:
-        key="Verwendungszweck"
-        pattern=re.compile(r"^(?P<narration>BOB RECHNUNG)")
-        → narration becomes "BOB RECHNUNG"
+    - type: extract
+        payee_key: Zahlungsempfänger
+        payee_pattern: "(?P<payee>.+)"
+        narration_key: Verwendungszweck
+        narration_pattern: "^(?P<narration>BOB RECHNUNG)"
+
+    Will convert
+        SEPA Lastschrift
+            Zahlungsempfänger: A1 Telekom Austria AG
+            Verwendungszweck: BOB RECHNUNG 11/25 036341218/3 844321235668 913148
+
+    into bencount payee/narration: "A1 Telekom Austria AG" "BOB RECHNUNG"
     """
     payee_key: str
     payee_pattern: re.Pattern      # matched against meta[payee_key]
@@ -159,6 +180,28 @@ class MetaFieldExtractRule:
 
         return payee, narration
 
+@dataclass
+class DescPatternMappingRule:
+    """
+    This PayeeMappingRule extracts payee and narration from the description. Example:
+
+    """
+    payee_pattern: re.Pattern
+    narration_pattern: re.Pattern | None
+
+    def enrich(self, row: DataRow) -> tuple[str, str] | None:
+        payee_match = self.payee_pattern.search(row.description)
+        payee = payee_match.group("payee") if payee_match else row.description
+
+        narration = ""
+        if self.narration_pattern is not None:
+            narration_match = self.narration_pattern.search(row.description)
+            narration = narration_match.group("narration") if narration_match else ""
+
+        if not payee_match:
+            return None
+
+        return payee, narration
 
 class PayeeNarrationTransformer:
     """
