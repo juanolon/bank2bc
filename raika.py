@@ -18,9 +18,9 @@ from schema import (
     TextLine,
 )
 from transformers import (
-    MetaParserTransformer,
-    RemoveEmptyTransformer,
-    ReplaceYearTransformer,
+    RawMetaToDictTransformer,
+    RemoveZeroAmountTransformer,
+    ReplaceEmptyYearTransformer,
     YearEndFeesTransformer,
     apply_transformers,
 )
@@ -44,10 +44,10 @@ class RaikaPdfParser(BankPdfParser):
                 page.extract(rows, skip=i == 0)
 
             trnsfrmers = [
-                MetaParserTransformer(),
+                RawMetaToDictTransformer(),
                 YearEndFeesTransformer(),
-                ReplaceYearTransformer(summary.stm_date.year),
-                RemoveEmptyTransformer(),
+                ReplaceEmptyYearTransformer(summary.stm_date.year),
+                RemoveZeroAmountTransformer(),
             ]
             rows = apply_transformers(rows, trnsfrmers)
 
@@ -257,10 +257,10 @@ class RaikaPage:
             row = [c.strip() for c in row]
 
             # is a new entry. aka, the first column is a date
-            if re.match(r"\d{2}\.\d{2}", row[0].strip()):
-                txn_date = self._parse_date(row[0].strip())
+            if re.match(r"\d{2}\.\d{2}", row[0]):
+                txn_date = self._parse_date(row[0])
                 amount = Decimal(0)
-                if row[3].strip():
+                if row[3]:
                     amount = Decimal(row[3].replace(".", "").replace(",", "."))
 
                 entry = DataRow(

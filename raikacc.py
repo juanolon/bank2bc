@@ -16,8 +16,7 @@ from schema import (
     BankPdfParser,
 )
 from transformers import (
-    RemoveEmptyTransformer,
-    ReplaceYearTransformer,
+    RemoveZeroAmountTransformer,
     apply_transformers,
 )
 
@@ -40,8 +39,7 @@ class RaikaCCPdfParser(BankPdfParser):
                 page.extract(rows, skip=i == 0)
 
             trnsfrmers = [
-                ReplaceYearTransformer(summary.stm_date.year),
-                RemoveEmptyTransformer(),
+                RemoveZeroAmountTransformer(),
             ]
             rows = apply_transformers(rows, trnsfrmers)
 
@@ -172,10 +170,7 @@ class RaikaCCPage:
 
     def extract(self, rows: list[DataRow], skip: bool = False) -> list[DataRow]:
         # skip first line: Alter Kontostand...
-        if skip:
-            lines = self.table[2:]
-        else:
-            lines = self.table[1:]
+        lines = self.table[1:] if not skip else self.table[2:]
 
         for line in lines:
             if line[0] is not None:

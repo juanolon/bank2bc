@@ -1,19 +1,19 @@
 from dataclasses import dataclass
 from decimal import Decimal
 import re
-from typing import Protocol
+from typing import Protocol, Sequence
 from schema import DataRow, RowTransformer
 
 
 def apply_transformers(
-    rows: list[DataRow], transformers: list[RowTransformer]
+    rows: list[DataRow], transformers: Sequence[RowTransformer]
 ) -> list[DataRow]:
     for transformer in transformers:
         rows = [out for row in rows for out in transformer.transform(row)]
     return rows
 
 
-class MetaParserTransformer:
+class RawMetaToDictTransformer:
     """
     BankPdfParser put all transaction lines into raw_meta.
     This transformer parses raw_meta lines into a structured meta dict
@@ -53,6 +53,37 @@ class MetaParserTransformer:
         return result
 
 
+class SpkRawMetaToDescTransformer:
+    """
+    BankPdfParser put all transaction lines into raw_meta.
+    This transformer parses raw_meta lines into a structured meta dict
+    It handles multi-line values
+    04.12 DAUERAUFTRAG VOM 04.12 0412 -4,50
+        Empfänger: Max Musterman
+        Zahlungsreferenz: pizza
+                          and more
+    """
+
+    def transform(self, row: DataRow) -> list[DataRow]:
+        match row.description:
+            case title if title.startswith("Dauerauftrag"):
+                desc = "".join(row.raw_meta).strip()
+            case title if title.startswith("Überweisung"):
+                raw_desc = "".join(row.raw_meta).strip()
+                desc, _, _ = raw_desc.partition("DATUM")
+            case title if title.startswith("GutschriftÜberweisung") or title.startswith("Lastschrift"):
+                raw_desc = "".join(row.raw_meta).strip()
+                desc = raw_desc.split("AWV")[0].strip()
+            case title if title.startswith("Kartenzahlung"):
+                raw_desc = "".join(row.raw_meta).strip()
+                desc = raw_desc.split("Debitk")[0].strip()
+            case _:
+                desc = row.description + "".join(row.raw_meta).strip()
+
+        row.description = desc
+        return [row]
+
+
 class YearEndFeesTransformer:
     """
     Transforms end of year fees into separate entries. Example:
@@ -86,7 +117,7 @@ class YearEndFeesTransformer:
 
         return result if result else [row]
 
-class RemoveEmptyTransformer:
+class RemoveZeroAmountTransformer:
     """
     Remove rows with zero amount
     """
@@ -97,7 +128,7 @@ class RemoveEmptyTransformer:
         return [row]
 
 
-class ReplaceYearTransformer:
+class ReplaceEmptyYearTransformer:
     """
     Replace or add year to entry
     """

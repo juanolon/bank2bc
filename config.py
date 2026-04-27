@@ -8,11 +8,12 @@ from raika import RaikaPdfParser
 from raikacc import RaikaCCPdfParser
 from rules import DescRule, MetaAndRule, MetaFieldRule, MetaOrRule, RulesEngine
 from schema import BankPdfParser
+from spk import SpkPdfParser
 from transformers import (
     DescPatternMappingRule,
     MetaPatternMappingRule,
     MetaKeyMappingRule,
-    MetaParserTransformer,
+    RawMetaToDictTransformer,
     PayeeMappingRule,
     PayeeNarrationTransformer,
     RowTransformer,
@@ -23,10 +24,11 @@ from transformers import (
 EXTRACTOR_REGISTRY: dict[str, type[BankPdfParser]] = {
     "Raika": RaikaPdfParser,
     "RaikaCC": RaikaCCPdfParser,
+    "Spk": SpkPdfParser,
 }
 
 TRANSFORMER_REGISTRY: dict[str, type[RowTransformer]] = {
-    "MetaParserTransformer": MetaParserTransformer,
+    "MetaParserTransformer": RawMetaToDictTransformer,
     "YearEndFeesTransformer": YearEndFeesTransformer,
 }
 
@@ -40,14 +42,14 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                 MetaFieldRule(
                     entry["key"],
                     re.compile(entry["pattern"], re.I),
-                    entry["account"],
+                    account=entry["account"],
                 )
             )
         elif t == "desc":
             classification.append(
                 DescRule(
                     re.compile(entry["pattern"], re.I),
-                    entry["account"],
+                    account=entry["account"],
                 )
             )
         elif t == "meta_and":
@@ -94,7 +96,9 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
             payee_mapping.append(
                 DescPatternMappingRule(
                     payee_pattern=re.compile(entry["payee_pattern"], re.I),
-                    narration_pattern=re.compile(entry["narration_pattern"], re.I) if "narration_pattern" in entry else None,
+                    narration_pattern=re.compile(entry["narration_pattern"], re.I)
+                    if "narration_pattern" in entry
+                    else None,
                 )
             )
 
@@ -117,6 +121,7 @@ def load_importer_config(yaml_path: Path) -> ImporterConfig:
     extractor_class = EXTRACTOR_REGISTRY[data["extractor"]]
     engine, payee_mapping = build_rules(data)
 
+    # TODO remove this transformers
     transformers = [TRANSFORMER_REGISTRY[t]() for t in data.get("transformers", [])]
 
     if payee_mapping:
