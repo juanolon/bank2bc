@@ -4,8 +4,8 @@ from argparse import ArgumentParser as ArgParser
 from pathlib import Path
 
 
-from config import load_all_importers
-from importer import BeanCountImporter
+from .config import load_all_importers
+from .importer import BeanCountImporter
 
 
 def main():

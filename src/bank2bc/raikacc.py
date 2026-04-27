@@ -1,21 +1,18 @@
 from datetime import date, datetime
-import io
-import os
 import re
-import subprocess
 from decimal import Decimal
 
 import pdfplumber
-from IPython.display import display
-from pdfplumber import display as pdisplay
 from pdfplumber import page as ppage
 
-from schema import (
+from .print import display_image
+
+from .schema import (
     DataRow,
     StatementSummary,
     BankPdfParser,
 )
-from transformers import (
+from .transformers import (
     RemoveZeroAmountTransformer,
     apply_transformers,
 )
@@ -166,7 +163,7 @@ class RaikaCCPage:
         if self.debug:
             image = page.to_image(resolution=150, antialias=True)
             image.debug_tablefinder(table_settings={})
-            self._display_image(image, "Full page")
+            display_image(image, "Full page")
 
     def extract(self, rows: list[DataRow], skip: bool = False) -> list[DataRow]:
         # skip first line: Alter Kontostand...
@@ -196,29 +193,3 @@ class RaikaCCPage:
             return datetime.strptime(date_str.strip(), "%d.%m").date()
         else:
             raise ValueError(f"Unrecognized date format: {date_str}")
-
-    def _is_notebook(self) -> bool:
-        try:
-            shell = get_ipython().__class__.__name__
-            if shell == "ZMQInteractiveShell":
-                return True
-            return False
-        except NameError:
-            return False
-
-    def _is_kitty(self) -> bool:
-        return (
-            "KITTY_WINDOW_ID" in os.environ or os.environ.get("TERM") == "xterm-kitty"
-        )
-
-    def _display_image(self, img: pdisplay.PageImage, title: str):
-        print(title)
-
-        if self._is_notebook():
-            display(img)
-        elif self._is_kitty():
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            subprocess.run(
-                ["kitty", "+kitten", "icat"], input=buf.getvalue(), check=True
-            )

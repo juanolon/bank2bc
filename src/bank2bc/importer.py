@@ -4,15 +4,15 @@ from beancount.core.amount import Amount
 from beancount.core.data import Balance, Posting, Transaction, new_metadata
 from beancount.parser import printer
 
-from schema import (
+from .schema import (
     CURRENCY,
     BankPdfParser,
     DataRow,
     RowTransformer,
     StatementSummary,
 )
-from rules import RulesEngine
-from transformers import apply_transformers
+from .rules import RulesEngine
+from .transformers import apply_transformers
 
 
 class BeanCountImporter:

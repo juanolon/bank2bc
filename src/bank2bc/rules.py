@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from schema import (
+from .schema import (
     DEFAULT_EXPENSE_ACCOUNT,
     DataRow,
 )

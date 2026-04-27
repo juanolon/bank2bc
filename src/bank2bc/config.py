@@ -4,12 +4,12 @@ import re
 
 import yaml
 
-from raika import RaikaPdfParser
-from raikacc import RaikaCCPdfParser
-from rules import DescRule, MetaAndRule, MetaFieldRule, MetaOrRule, RulesEngine
-from schema import BankPdfParser
-from spk import SpkPdfParser
-from transformers import (
+from .raika import RaikaPdfParser
+from .raikacc import RaikaCCPdfParser
+from .rules import DescRule, MetaAndRule, MetaFieldRule, MetaOrRule, RulesEngine
+from .schema import BankPdfParser
+from .spk import SpkPdfParser
+from .transformers import (
     DescPatternMappingRule,
     MetaPatternMappingRule,
     MetaKeyMappingRule,

@@ -1,21 +1,18 @@
 from datetime import datetime
-import io
-import os
 import re
-import subprocess
 from decimal import Decimal
 
 import pdfplumber
-from IPython.display import display
-from pdfplumber import display as pdisplay
 from pdfplumber import page as ppage
 
-from schema import (
+from .print import display_image
+
+from .schema import (
     DataRow,
     StatementSummary,
     BankPdfParser,
 )
-from transformers import (
+from .transformers import (
     RemoveZeroAmountTransformer,
     SpkRawMetaToDescTransformer,
     apply_transformers,
@@ -38,7 +35,6 @@ class SpkPdfParser(BankPdfParser):
                 page.extract(rows, skip=i == 0)
 
             summary = self.get_summary(pdf.pages[0], rows)
-
 
             trnsfrmers = [
                 SpkRawMetaToDescTransformer(),
@@ -145,7 +141,7 @@ class SpkPage:
         if self.debug:
             image = page.to_image(resolution=150, antialias=True)
             image.debug_tablefinder(settings)
-            self._display_image(image, "Full page")
+            display_image(image, "Full page")
 
     def extract(self, rows: list[DataRow], skip: bool = False) -> list[DataRow]:
         if self.table is None:
@@ -163,7 +159,9 @@ class SpkPage:
                     txn_date = datetime.strptime(raw_date, "%d.%m.%Y").date()
                     amount = Decimal(0)
                     if row[2]:
-                        amount = Decimal(row[2].replace(" ", "").replace(".", "").replace(",", "."))
+                        amount = Decimal(
+                            row[2].replace(" ", "").replace(".", "").replace(",", ".")
+                        )
 
                     entry = DataRow(
                         description=row[1],
@@ -183,29 +181,3 @@ class SpkPage:
                         last_row.raw_meta.append(" ".join(row).strip())
 
         return rows
-
-    def _is_notebook(self) -> bool:
-        try:
-            shell = get_ipython().__class__.__name__
-            if shell == "ZMQInteractiveShell":
-                return True
-            return False
-        except NameError:
-            return False
-
-    def _is_kitty(self) -> bool:
-        return (
-            "KITTY_WINDOW_ID" in os.environ or os.environ.get("TERM") == "xterm-kitty"
-        )
-
-    def _display_image(self, img: pdisplay.PageImage, title: str):
-        print(title)
-
-        if self._is_notebook():
-            display(img)
-        elif self._is_kitty():
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            subprocess.run(
-                ["kitty", "+kitten", "icat"], input=buf.getvalue(), check=True
-            )

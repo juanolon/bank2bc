@@ -1,23 +1,20 @@
 from datetime import date, datetime
-import io
-import os
 import re
-import subprocess
 from decimal import Decimal
 
 import pdfplumber
-from IPython.display import display
-from pdfplumber import display as pdisplay
 from pdfplumber import page as ppage
 
-from schema import (
+from .print import display_image
+
+from .schema import (
     Column,
     DataRow,
     StatementSummary,
     BankPdfParser,
     TextLine,
 )
-from transformers import (
+from .transformers import (
     RawMetaToDictTransformer,
     RemoveZeroAmountTransformer,
     ReplaceEmptyYearTransformer,
@@ -154,7 +151,7 @@ class RaikaPage:
 
         if self.debug:
             image = page.to_image(resolution=150, antialias=True)
-            self._display_image(image, "Full page")
+            display_image(image, "Full page")
 
         # header words, used to determine column positions
         self.header_words = []
@@ -194,7 +191,7 @@ class RaikaPage:
 
         if self.debug:
             print("Extracted table:")
-            self._display_image(table.to_image(resolution=150, antialias=True), "Table")
+            display_image(table.to_image(resolution=150, antialias=True), "Table")
 
             print(f"Found header with text {header.extract_text()}")
             header_img = header.to_image(resolution=150, antialias=True)
@@ -203,7 +200,7 @@ class RaikaPage:
                 header_img.draw_vline(column.left, stroke="red", stroke_width=1)
                 header_img.draw_vline(column.right, stroke="blue", stroke_width=1)
 
-            self._display_image(header_img, f"Header with {self.header_words}")
+            display_image(header_img, f"Header with {self.header_words}")
 
     def get_columns(self) -> list[Column]:
         columns: list[Column] = []
@@ -297,29 +294,3 @@ class RaikaPage:
                 return i
         # out of bounds?
         return None
-
-    def _is_notebook(self) -> bool:
-        try:
-            shell = get_ipython().__class__.__name__
-            if shell == "ZMQInteractiveShell":
-                return True
-            return False
-        except NameError:
-            return False
-
-    def _is_kitty(self) -> bool:
-        return (
-            "KITTY_WINDOW_ID" in os.environ or os.environ.get("TERM") == "xterm-kitty"
-        )
-
-    def _display_image(self, img: pdisplay.PageImage, title: str):
-        print(title)
-
-        if self._is_notebook():
-            display(img)
-        elif self._is_kitty():
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            subprocess.run(
-                ["kitty", "+kitten", "icat"], input=buf.getvalue(), check=True
-            )

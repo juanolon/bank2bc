@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import re
 from typing import Protocol, Sequence
-from schema import DataRow, RowTransformer
+from .schema import DataRow, RowTransformer
 
 
 def apply_transformers(
