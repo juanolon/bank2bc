@@ -30,7 +30,6 @@ class RaikaCCPdfParser(BankPdfParser):
 
             summary = self.get_summary(pdf.pages[0], pdf.pages[-1])
 
-            print(f"Extracting data from PDF with {len(self.pdf.pages)} pages...")
             for i, page in enumerate(self.pdf.pages):
                 page = RaikaCCPage(page, debug=self.debug)
                 page.extract(rows, skip=i == 0)
@@ -170,17 +169,22 @@ class RaikaCCPage:
         lines = self.table[1:] if not skip else self.table[2:]
 
         for line in lines:
-            if line[0] is not None:
-                txn_date = self._parse_date(line[0].strip())
+            if line[1] is not None:
+                txn_date = self._parse_date(line[1].strip())
                 amount = Decimal(0)
                 if line[5] is not None and line[5].strip():
                     raw = line[5].replace("EUR", "").replace(".", "").replace(",", ".")
                     amount = Decimal(raw)
 
+                meta = {}
+                if line[1] is not None:
+                    meta = {"booking-date": line[1].strip()}
+
                 entry = DataRow(
                     description=line[2] if line[2] is not None else "",
                     amount=amount,
                     txn_date=txn_date,
+                    meta=meta
                 )
                 rows.append(entry)
 

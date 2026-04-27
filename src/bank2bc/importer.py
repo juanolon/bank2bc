@@ -65,7 +65,6 @@ class BeanCountImporter:
             None,
             None,
         )
-        print(f"Classifying transaction: {row.description} (meta: {row.meta}), got: {self.engine.classify(row)}")
         counter_posting = Posting(
             self.engine.classify(row),
             Amount(-row.amount, CURRENCY),

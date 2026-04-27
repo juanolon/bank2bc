@@ -29,7 +29,6 @@ class SpkPdfParser(BankPdfParser):
         with pdfplumber.open(pdf_path) as pdf:
             self.pdf = pdf
 
-            print(f"Extracting data from PDF with {len(self.pdf.pages)} pages...")
             for i, page in enumerate(self.pdf.pages):
                 page = SpkPage(page, debug=self.debug)
                 page.extract(rows, skip=i == 0)
