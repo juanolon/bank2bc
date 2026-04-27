@@ -1,7 +1,7 @@
 [project]
-name = "raika2bc"
+name = "bank2bc"
 version = "0.1.0"
-description = "Add your description here"
+description = "Import bank statements into Beancount"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -16,3 +16,6 @@ dev = [
     "notebook>=7.5.5",
     "widgetsnbextension>=4.0.15",
 ]
+
+[project.scripts]
+bank2bc = "bank2bc.main:main"
