@@ -1,3 +1,4 @@
+from decimal import Decimal
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -59,6 +60,22 @@ class MetaOrRule:
             value = row.meta.get(key, "")
             if value and pattern.search(value):
                 return self.account
+        return None
+
+
+@dataclass
+class DescAmountRule:
+    desc_pattern: re.Pattern
+    amount: Decimal
+    account: str
+
+    def match(self, row: DataRow) -> str | None:
+        if (
+            row.description
+            and self.desc_pattern.search(row.description)
+            and row.amount == self.amount
+        ):
+            return self.account
         return None
 
 

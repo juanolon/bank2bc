@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 import re
 
@@ -6,18 +7,23 @@ import yaml
 
 from .raika import RaikaPdfParser
 from .raikacc import RaikaCCPdfParser
-from .rules import DescRule, MetaAndRule, MetaFieldRule, MetaOrRule, RulesEngine
+from .rules import (
+    DescAmountRule,
+    DescRule,
+    MetaAndRule,
+    MetaFieldRule,
+    MetaOrRule,
+    RulesEngine,
+)
 from .schema import BankPdfParser
 from .spk import SpkPdfParser
 from .transformers import (
     DescPatternMappingRule,
     MetaPatternMappingRule,
     MetaKeyMappingRule,
-    RawMetaToDictTransformer,
     PayeeMappingRule,
     PayeeNarrationTransformer,
     RowTransformer,
-    YearEndFeesTransformer,
 )
 
 
@@ -25,11 +31,6 @@ EXTRACTOR_REGISTRY: dict[str, type[BankPdfParser]] = {
     "Raika": RaikaPdfParser,
     "RaikaCC": RaikaCCPdfParser,
     "Spk": SpkPdfParser,
-}
-
-TRANSFORMER_REGISTRY: dict[str, type[RowTransformer]] = {
-    "MetaParserTransformer": RawMetaToDictTransformer,
-    "YearEndFeesTransformer": YearEndFeesTransformer,
 }
 
 
@@ -69,6 +70,14 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                         (c["key"], re.compile(c["pattern"], re.I))
                         for c in entry["conditions"]
                     ],
+                    account=entry["account"],
+                )
+            )
+        elif t == "desc_amount":
+            classification.append(
+                DescAmountRule(
+                    re.compile(entry["pattern"], re.I),
+                    amount=Decimal(entry["decimal"]),
                     account=entry["account"],
                 )
             )
@@ -121,9 +130,7 @@ def load_importer_config(yaml_path: Path) -> ImporterConfig:
     extractor_class = EXTRACTOR_REGISTRY[data["extractor"]]
     engine, payee_mapping = build_rules(data)
 
-    # TODO remove this transformers
-    transformers = [TRANSFORMER_REGISTRY[t]() for t in data.get("transformers", [])]
-
+    transformers: list[RowTransformer] = []
     if payee_mapping:
         transformers.append(PayeeNarrationTransformer(payee_mapping))
 
