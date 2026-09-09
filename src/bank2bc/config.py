@@ -77,7 +77,7 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
             classification.append(
                 DescAmountRule(
                     re.compile(entry["pattern"], re.I),
-                    amount=Decimal(entry["decimal"]),
+                    amount=Decimal(entry["amount"]),
                     account=entry["account"],
                 )
             )
