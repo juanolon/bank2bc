@@ -13,9 +13,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ipywidgets>=8.1.8",
-    "jupyter>=1.1.1",
-    "neopyter>=0.3.2",
-    "notebook>=7.5.5",
+    "jupyter-ascending>=0.1.27",
     "widgetsnbextension>=4.0.15",
 ]
 
