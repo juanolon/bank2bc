@@ -221,7 +221,8 @@ class DescPatternMappingRule:
     narration_pattern: re.Pattern | None
 
     def enrich(self, row: DataRow) -> tuple[str, str] | None:
-        payee_match = self.payee_pattern.search(row.description)
+        description = " ".join(row.description.split())
+        payee_match = self.payee_pattern.search(description)
         payee = payee_match.group("payee") if payee_match else row.description
 
         narration = ""
