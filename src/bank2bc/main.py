@@ -20,6 +20,12 @@ def main():
         "--config-dir", required=True, help="Path to importers config directory"
     )
     cli.add_argument("--importer", required=True)
+    cli.add_argument(
+        "--tags",
+        nargs="+",
+        default=[],
+        help="Tags to add to all imported entries in this run",
+    )
 
     args = cli.parse_args()
 
@@ -32,7 +38,7 @@ def main():
         engine=config.engine,
         bank_account=config.bank_account,
     )
-    importer.run(args.path, args.output, args.force)
+    importer.run(args.path, args.output, args.force, args.tags)
 
 
 if __name__ == "__main__":

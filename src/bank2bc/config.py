@@ -44,6 +44,8 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                     entry["key"],
                     re.compile(entry["pattern"], re.I),
                     account=entry["account"],
+                    meta=entry.get("meta", {}),
+                    tags=entry.get("tags", []),
                 )
             )
         elif t == "desc":
@@ -51,6 +53,8 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                 DescRule(
                     re.compile(entry["pattern"], re.I),
                     account=entry["account"],
+                    meta=entry.get("meta", {}),
+                    tags=entry.get("tags", []),
                 )
             )
         elif t == "meta_and":
@@ -61,6 +65,8 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                         for c in entry["conditions"]
                     ],
                     account=entry["account"],
+                    meta=entry.get("meta", {}),
+                    tags=entry.get("tags", []),
                 )
             )
         elif t == "meta_or":
@@ -71,6 +77,8 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                         for c in entry["conditions"]
                     ],
                     account=entry["account"],
+                    meta=entry.get("meta", {}),
+                    tags=entry.get("tags", []),
                 )
             )
         elif t == "desc_amount":
@@ -79,6 +87,8 @@ def build_rules(data: dict) -> tuple[RulesEngine, list[PayeeMappingRule]]:
                     re.compile(entry["pattern"], re.I),
                     amount=Decimal(entry["amount"]),
                     account=entry["account"],
+                    meta=entry.get("meta", {}),
+                    tags=entry.get("tags", []),
                 )
             )
 
