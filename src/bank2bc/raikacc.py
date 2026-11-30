@@ -79,24 +79,33 @@ class RaikaCCPdfParser(BankPdfParser):
 
         new_balance_raw = self._get_cell_text(last_table, -1, -1)
 
-        top_left_corner = first_page.crop(
-            (
-                first_page.width / 2,
-                0,
-                first_page.width,
-                first_page.height / 3,
-            )
-        )
+        # Old implementation: this extracted the summary/print date from the header
+        # ("Datum: ..."), which is not the statement period end date.
+        # top_left_corner = first_page.crop(
+        #     (
+        #         first_page.width / 2,
+        #         0,
+        #         first_page.width,
+        #         first_page.height / 3,
+        #     )
+        # )
+        # top_left_text = top_left_corner.extract_text_simple()
+        # stm_date_match = re.search(r"Datum[:\s]+(\d{2}\.\d{2}\.\d{4})", top_left_text)
+        # if stm_date_match:
+        #     stm_date_raw = stm_date_match.group(1)
 
         stm_date_raw = None
-        top_left_text = top_left_corner.extract_text_simple()
-        stm_date_match = re.search(r"Datum[:\s]+(\d{2}\.\d{2}\.\d{4})", top_left_text)
+        first_page_text = first_page.extract_text_simple() or ""
+        stm_date_match = re.search(
+            r"Kreditkartenabrechnung\s+\d{2}\.\d{2}\.\d{4}\s*-\s*(\d{2}\.\d{2}\.\d{4})",
+            first_page_text,
+        )
         if stm_date_match:
             stm_date_raw = stm_date_match.group(1)
 
         if self.debug:
             print(
-                f"Extracted data: \n* top left text: {top_left_text}\n* last balance raw: {last_balance_raw}\n* last payment raw: {last_payment_raw}\n* new balance raw: {new_balance_raw}\n* stm date raw: {stm_date_raw}"
+                f"Extracted data: \n* statement text: {stm_date_match.group(0) if stm_date_match else None}\n* last balance raw: {last_balance_raw}\n* last payment raw: {last_payment_raw}\n* new balance raw: {new_balance_raw}\n* stm date raw: {stm_date_raw}"
             )
 
         last_balance = Decimal(
